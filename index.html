@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triplex Acies</title>
+<style>
+  :root { --ink:#1c1712; --parch:#e8dcc0; --gold:#c9a227; --rome:#a3211b; --gaul:#1f4e79; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#14110d; color:var(--parch);
+    font-family: Georgia, "Times New Roman", serif; user-select:none; -webkit-user-select:none; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:crosshair; }
+  .panel { position:absolute; background:rgba(28,23,18,.9); border:1px solid #5b4a2c; border-radius:6px; }
+  #top { top:8px; left:8px; right:8px; display:flex; align-items:center; gap:14px; padding:6px 12px; flex-wrap:wrap; }
+  #title { letter-spacing:.22em; font-size:15px; color:var(--gold); }
+  button { font:inherit; font-size:13px; color:var(--parch); background:#3a2f20; border:1px solid #6b5836;
+    border-radius:4px; padding:4px 10px; cursor:pointer; }
+  button:hover { background:#4a3c28; }
+  button.on { background:var(--gold); color:#1c1712; border-color:var(--gold); }
+  #play { min-width:92px; font-weight:bold; }
+  #clock { font-variant-numeric:tabular-nums; min-width:48px; }
+  .grow { flex:1; }
+  .army { display:flex; align-items:center; gap:6px; font-size:13px; font-variant-numeric:tabular-nums; }
+  .bar { width:110px; height:9px; background:#0d0b08; border:1px solid #5b4a2c; border-radius:2px; overflow:hidden; }
+  .bar > i { display:block; height:100%; }
+  #sel { left:8px; bottom:8px; padding:8px 10px; max-width:min(760px, calc(100vw - 16px)); }
+  #cmds { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
+  #info { display:flex; gap:6px; flex-wrap:wrap; font-size:12px; }
+  .card { background:#2a2218; border:1px solid #5b4a2c; border-radius:4px; padding:5px 7px; min-width:128px; }
+  .card b { display:block; font-size:13px; }
+  .card.small { min-width:92px; padding:3px 6px; font-size:11px; }
+  .card.small b { font-size:12px; }
+  .card .mini { height:4px; background:#0d0b08; margin-top:3px; border-radius:2px; overflow:hidden; }
+  .card .mini i { display:block; height:100%; }
+  .dim { opacity:.7; }
+  #help { right:8px; bottom:8px; padding:8px 12px; font-size:12px; line-height:1.55; max-width:300px; }
+  #help h4 { margin:0 0 4px; color:var(--gold); letter-spacing:.1em; font-weight:normal; cursor:pointer; }
+  #help kbd { font:11px ui-monospace,Menlo,monospace; background:#3a2f20; border:1px solid #6b5836; border-radius:3px; padding:0 4px; }
+  #help.closed #helpBody { display:none; }
+  #feed { position:absolute; right:12px; top:62px; text-align:right; font-size:13px; pointer-events:none; text-shadow:0 1px 2px #000; }
+  #feed div { transition:opacity 1s; }
+  #paused { position:absolute; top:62px; left:50%; transform:translateX(-50%); padding:5px 16px; letter-spacing:.14em; white-space:nowrap;
+    font-size:12px; color:#1c1712; background:var(--gold); border-radius:4px; pointer-events:none; }
+  #end { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(10,8,6,.6); }
+  #end .panel { position:static; padding:26px 40px; text-align:center; }
+  #end h1 { margin:0 0 8px; letter-spacing:.3em; color:var(--gold); font-weight:normal; }
+  #end p { margin:4px 0 16px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="top" class="panel">
+  <span id="title">TRIPLEX ACIES</span>
+  <button id="play" title="Space">▶ Resume</button>
+  <span>
+    <button class="spd on" data-s="1" title="1">1×</button>
+    <button class="spd" data-s="2" title="2">2×</button>
+    <button class="spd" data-s="4" title="3">4×</button>
+  </span>
+  <button id="pulse" title="T — run in fixed pulses, then stop for orders">Pulse: off</button>
+  <span id="clock">0:00</span>
+  <button id="newf" title="N — generate a new battlefield">New field</button>
+  <span id="terr" class="dim" style="font-size:12px;min-width:150px"></span>
+  <span class="grow"></span>
+  <span class="army"><span style="color:#e0786f">ROMA</span><span class="bar"><i id="barR" style="background:var(--rome)"></i></span><span id="numR"></span></span>
+  <span class="army"><span style="color:#7fb0dc">GALLI</span><span class="bar"><i id="barG" style="background:var(--gaul)"></i></span><span id="numG"></span></span>
+</div>
+
+<div id="paused">STOPPED — GIVE ORDERS, THEN PRESS SPACE</div>
+<div id="feed"></div>
+
+<div id="sel" class="panel">
+  <div id="cmds">
+    <button data-k="h" title="H">Halt</button>
+    <button data-k="r" id="bRun" title="R">Run</button>
+    <button data-k="k" id="bSk" title="K">Skirmish</button>
+    <button data-k="[" title="[">Deeper</button>
+    <button data-k="]" title="]">Wider</button>
+  </div>
+  <div id="info"></div>
+</div>
+
+<div id="help" class="panel">
+  <h4 id="helpT">CONTROLS ▾</h4>
+  <div id="helpBody">
+    <kbd>Space</kbd> stop / start &nbsp; <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> speed &nbsp; <kbd>T</kbd> pulse<br>
+    <b>Left-click / drag</b> select cohorts (<kbd>Shift</kbd> adds)<br>
+    <b>Right-click</b> ground: march · enemy: attack<br>
+    <b>Right-drag</b> march and set facing<br>
+    <kbd>Shift</kbd>+right-click queues orders<br>
+    <i>Mac: Ctrl-click or two-finger click = right-click</i><br>
+    <b>Wheel</b> zoom · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / middle-drag pan<br>
+    <kbd>H</kbd> halt <kbd>R</kbd> run <kbd>K</kbd> skirmish <kbd>[</kbd><kbd>]</kbd> depth<br>
+    <kbd>Ctrl/⌘+A</kbd> select all · <kbd>Esc</kbd> clear<br>
+    <b>Terrain</b> (hover to read it)<br>
+    <span class="dim">Hills: high ground strikes harder and throws farther; climbing is slow and tiring, and there is no charging uphill.<br>
+    Woods: slow heavy infantry and cavalry, break charges, shelter from missiles, favour light infantry.<br>
+    River: deep water all but stops men and cripples them in a fight — cross at the pale fords.</span><br>
+    <span class="dim">Zoomed out: ☒ heavy infantry · ⊡ light infantry · ⧄ cavalry. Zoom in to see every man.</span>
+  </div>
+</div>
+
+<div id="end"><div class="panel"><h1 id="endT"></h1><p id="endP"></p><button id="again">Fight again</button> <button id="again2">New field</button></div></div>
+
+<script>
+'use strict';
+/* ============================== constants ============================== */
+const W = 1400, H = 1000, CELL = 3, GW = Math.ceil(W / CELL), GH = Math.ceil(H / CELL);
+const ROME = 0, GAUL = 1, STEP = 1 / 30, LEASH = 7;
+const LOD0 = 1.9, LOD1 = 2.7;           // below LOD0: cohort rectangles; above LOD1: individual dots
+const TYPES = {
+  heavy: { label: 'Heavy infantry', sp: 1.6, walk: 7,  run: 11, turn: 0.7, atk: 10, def: 12, reach: 1.5, range: 24, ammo: 2, throwCd: 3, charge: 0.5 },
+  light: { label: 'Light infantry', sp: 3.0, walk: 9,  run: 14, turn: 1.6, atk: 5,  def: 4,  reach: 1.5, range: 65, ammo: 8, throwCd: 4, charge: 0.2 },
+  cav:   { label: 'Cavalry',        sp: 3.2, walk: 13, run: 24, turn: 1.2, atk: 9,  def: 7,  reach: 1.8, range: 0,  ammo: 0, throwCd: 9, charge: 2.5 },
+};
+const COL = [
+  { heavy: '#9c1c16', light: '#d2603a', cav: '#5c0f0b', rect: '#a3211b', edge: '#4d0c09' },
+  { heavy: '#1f4e79', light: '#4f8fc0', cav: '#10283f', rect: '#1f4e79', edge: '#0b2238' },
+];
+const MISSILE_KILL = { heavy: 0.08, light: 0.22, cav: 0.17 };
+
+/* ============================== state ============================== */
+let units, S, corpses, shots, time, paused, speed, pulseLen, pulseLeft, over, tickT, aiT, acc;
+let sel = [];
+const head = new Int32Array(GW * GH);
+let nxt = new Int32Array(0);
+const P = { x: 0, y: 0 };
+const rnd = Math.random;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+
+function makeUnit(side, type, name, x, y, a, n, files, m = {}) {
+  const T = TYPES[type];
+  const u = {
+    id: units.length, side, type, name, x, y, a, T, files, filesWanted: files, n0: n, alive: n, men: [],
+    atk: T.atk * (m.atk || 1), def: T.def * (m.def || 1), mk: m.mk || 1.5, chargeB: T.charge * (m.charge || 1),
+    morale: 100, stam: 100, ammo: m.ammo !== undefined ? m.ammo : T.ammo, state: 'ok', orders: [],
+    run: false, skirmish: type === 'light', evading: false, mom: 0, spd: 0, msp: T.walk,
+    eng: 0, engC: 0, coh: 0, cohS: 0, sx: 0, sy: 0, sc: 0, near: false, ne: null, nd: 1e9,
+    throwT: rnd() * 2, reformT: 0, dirty: false, rallyT: 0, kills: 0, fled: 0, reserve: !!m.reserve, ai: {},
+    ranks: 0, width: 0, depth: 0, cW: 0, cS: 0, cD: 0, tw: 0, ts: 0, td: 0, tm: 1, slm: 1,
+  };
+  for (let i = 0; i < n; i++) {
+    const s = { u, f: i % files, r: (i / files) | 0, x: 0, y: 0, cd: rnd() * 1.2, alive: true, idx: S.length, k: 0 };
+    u.men.push(s); S.push(s);
+  }
+  reform(u);
+  for (const s of u.men) { slotPos(u, s.f, s.r); s.x = P.x; s.y = P.y; }
+  units.push(u);
+  return u;
+}
+
+function init(newField) {
+  if (newField || !E) { genTerrain(newField ? (Math.random() * 1e9) | 0 : (parseInt(location.hash.slice(1)) || (Math.random() * 1e9) | 0)); try { history.replaceState(null, '', '#' + seed); } catch (e) {} }
+  units = []; S = []; corpses = []; shots = []; sel = []; ai = {};
+  time = 0; paused = true; over = false; tickT = 0; aiT = 0; acc = 0; pulseLeft = pulseLen || 0;
+  const up = -Math.PI / 2, dn = Math.PI / 2, cx = W / 2;
+  const num = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+  const rh = { def: 1.15, mk: 1.4 };
+  // Rome — triplex acies, 4-3-3, lines offset to cover the gaps
+  for (let i = 0; i < 4; i++) makeUnit(ROME, 'heavy', 'Cohors ' + num[i], cx + (i - 1.5) * 46, 640, up, 120, 24, rh);
+  for (let i = 0; i < 3; i++) makeUnit(ROME, 'heavy', 'Cohors ' + num[4 + i], cx + (i - 1) * 46, 668, up, 120, 24, rh);
+  for (let i = 0; i < 3; i++) makeUnit(ROME, 'heavy', 'Cohors ' + num[7 + i], cx + (i - 1) * 46, 696, up, 120, 24, rh);
+  for (let i = 0; i < 3; i++) makeUnit(ROME, 'light', 'Velites ' + num[i], cx + (i - 1) * 70, 608, up, 60, 20, { mk: 2.4 });
+  makeUnit(ROME, 'cav', 'Ala I', cx - 170, 655, up, 40, 10, { mk: 1.8 });
+  makeUnit(ROME, 'cav', 'Ala II', cx + 170, 655, up, 40, 10, { mk: 1.8 });
+  // Gauls — bigger, deeper, fiercer on the charge, quicker to break
+  const gh = { atk: 1.1, def: 0.75, mk: 1.9, charge: 3, ammo: 1 };
+  for (let i = 0; i < 6; i++) makeUnit(GAUL, 'heavy', 'Warband ' + num[i], cx + (i - 2.5) * 42, 360, dn, 150, 20, gh);
+  for (let i = 0; i < 3; i++) makeUnit(GAUL, 'heavy', 'Warband ' + num[6 + i], cx + (i - 1) * 84, 322, dn, 150, 20, { ...gh, reserve: true });
+  for (let i = 0; i < 3; i++) makeUnit(GAUL, 'light', 'Javelinmen ' + num[i], cx + (i - 1) * 75, 396, dn, 50, 17, { mk: 2.6 });
+  makeUnit(GAUL, 'cav', 'Nobles I', cx - 190, 350, dn, 40, 10, { atk: 1.1, mk: 1.7 });
+  makeUnit(GAUL, 'cav', 'Nobles II', cx + 185, 350, dn, 40, 10, { atk: 1.1, mk: 1.7 });
+  makeUnit(GAUL, 'cav', 'Nobles III', cx + 228, 350, dn, 40, 10, { atk: 1.1, mk: 1.7 });
+  nxt = new Int32Array(S.length);
+  document.getElementById('end').style.display = 'none';
+  document.getElementById('feed').innerHTML = '';
+  prepass();
+}
+
+/* ============================== terrain ============================== */
+const TR = 5, TGW = W / TR + 1, TGH = H / TR + 1, KR = 2, KW = W / KR, KH = H / KR, HMAX = 30;
+const OPEN = 0, WOOD = 1, SHALLOW = 2, DEEP = 3, KNAME = ['Open ground', 'Woods', 'Ford / shallows', 'Deep water'];
+const KSPD = { heavy: [1, 0.6, 0.65, 0.3], light: [1, 0.9, 0.7, 0.35], cav: [1, 0.5, 0.65, 0.4] };   // speed multiplier by ground
+let seed = 0, E, GX, GY, SH, WD, KIND, river = null, fords = [], terrCv = null;
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function fbmMaker(rand) {
+  const N = 64, g = new Float32Array(N * N); for (let i = 0; i < g.length; i++) g[i] = rand();
+  const v = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy);
+    const a = g[(xi & 63) + (yi & 63) * N], b = g[(xi + 1 & 63) + (yi & 63) * N], c = g[(xi & 63) + (yi + 1 & 63) * N], d = g[(xi + 1 & 63) + (yi + 1 & 63) * N];
+    return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w;
+  };
+  return (x, y, oct) => { let s = 0, amp = 1, tot = 0; for (let o = 0; o < oct; o++) { s += v(x, y) * amp; tot += amp; x *= 2; y *= 2; amp *= 0.5; } return s / tot; };
+}
+function bil(G, x, y) {
+  const gx = clamp(x / TR, 0, TGW - 1.001), gy = clamp(y / TR, 0, TGH - 1.001), xi = gx | 0, yi = gy | 0, fx = gx - xi, fy = gy - yi, i = xi + yi * TGW;
+  return (G[i] * (1 - fx) + G[i + 1] * fx) * (1 - fy) + (G[i + TGW] * (1 - fx) + G[i + TGW + 1] * fx) * fy;
+}
+const elevAt = (x, y) => bil(E, x, y);
+const gidx = (x, y) => clamp(Math.round(x / TR), 0, TGW - 1) + clamp(Math.round(y / TR), 0, TGH - 1) * TGW;
+const kindAt = (x, y) => KIND[clamp((x / KR) | 0, 0, KW - 1) + clamp((y / KR) | 0, 0, KH - 1) * KW];
+const riverSide = (x, y) => y < river(x) ? -1 : 1;
+const inFord = x => fords.some(f => Math.abs(x - f) < 26);
+function waterAt(x, y) {                 // 0 none, SHALLOW or DEEP
+  if (!river) return 0;
+  const d = Math.abs(y - river(x));
+  return d > 8.5 ? 0 : (d < 6 && !inFord(x)) ? DEEP : SHALLOW;
+}
+
+function genTerrain(sd) {
+  seed = sd; const rand = mulberry(sd), fh = fbmMaker(rand), fw = fbmMaker(rand);
+  river = null; fords = [];
+  if (rand() < 0.6) {
+    const base = 500 + (rand() - 0.5) * 60, tilt = (rand() - 0.5) * 0.1, a1 = 25 + rand() * 20, f1 = 6.283 / (500 + rand() * 300), p1 = rand() * 6.283, p2 = rand() * 6.283;
+    river = x => clamp(base + tilt * (x - W / 2) + a1 * Math.sin(f1 * x + p1) + 10 * Math.sin(x / 29 + p2), 440, 565);
+    fords = [250 + rand() * 200, 600 + rand() * 200, 950 + rand() * 200];
+  }
+  E = new Float32Array(TGW * TGH); WD = new Float32Array(TGW * TGH); GX = new Float32Array(TGW * TGH); GY = new Float32Array(TGW * TGH); SH = new Float32Array(TGW * TGH);
+  for (let j = 0; j < TGH; j++) for (let i = 0; i < TGW; i++) {
+    const x = i * TR, y = j * TR, n = fh(x / 380, y / 380, 4);
+    let h = Math.pow(clamp((n - 0.42) / 0.3, 0, 1), 1.5) * HMAX, w = fw(x / 220, y / 220, 3) - 0.58;
+    if (river) { const d = Math.abs(y - river(x)), k = clamp(d / 90, 0, 1); h *= k * k * (3 - 2 * k); if (d < 16) w = -1; }   // the river runs in a valley
+    E[i + j * TGW] = h; WD[i + j * TGW] = w;
+  }
+  for (let j = 0; j < TGH; j++) for (let i = 0; i < TGW; i++) {
+    const k = i + j * TGW, il = Math.max(0, i - 1), ir = Math.min(TGW - 1, i + 1), ju = Math.max(0, j - 1), jd = Math.min(TGH - 1, j + 1);
+    GX[k] = (E[ir + j * TGW] - E[il + j * TGW]) / ((ir - il) * TR); GY[k] = (E[i + jd * TGW] - E[i + ju * TGW]) / ((jd - ju) * TR);
+    SH[k] = clamp(-(GX[k] * 0.7 + GY[k] * 0.7) * 2.2, -1, 1);                 // lit from the north-west
+  }
+  KIND = new Uint8Array(KW * KH);
+  for (let j = 0; j < KH; j++) for (let i = 0; i < KW; i++) {
+    const x = (i + 0.5) * KR, y = (j + 0.5) * KR;
+    KIND[i + j * KW] = waterAt(x, y) || (bil(WD, x, y) > 0 ? WOOD : OPEN);
+  }
+  paintTerrain(rand);
+}
+
+function paintTerrain(rand) {
+  const PX = 2, cw2 = W * PX, ch2 = H * PX;
+  terrCv = document.createElement('canvas'); terrCv.width = cw2; terrCv.height = ch2;
+  const g = terrCv.getContext('2d'), img = g.createImageData(cw2, ch2), D = img.data, prev = new Int16Array(cw2);
+  for (let py = 0, o = 0; py < ch2; py++) {
+    let left = -1;
+    for (let px = 0; px < cw2; px++, o += 4) {
+      const x = px / PX, y = py / PX, e = bil(E, x, y), t = e / HMAX, f = 1 + bil(SH, x, y) * 0.17;
+      let r = (212 + t * 16) * f, gg = (199 + t * 4) * f, b = (160 - t * 14) * f;
+      const c = (e / 4) | 0;                                                  // contour every 4 m
+      if ((px && c !== left) || (py && c !== prev[px])) { r *= 0.8; gg *= 0.8; b *= 0.8; }
+      left = c; prev[px] = c;
+      const w = bil(WD, x, y);
+      if (w > 0) { const a = Math.min(1, w / 0.015) * 0.55; r += (108 * f - r) * a; gg += (134 * f - gg) * a; b += (76 * f - b) * a; }
+      if (river) {
+        const d = Math.abs(y - river(x));
+        if (d < 8.5) {
+          const ford = inFord(x), deep = d < 6 && !ford, a = clamp((8.5 - d) / 1.5, 0, 1);
+          let wr = deep ? 98 : 156, wg = deep ? 142 : 190, wb = deep ? 174 : 196;
+          if (ford && ((px * 7 + py * 13) % 11 < 3)) { wr = 196; wg = 200; wb = 176; }   // gravel
+          r += (wr - r) * a; gg += (wg - gg) * a; b += (wb - b) * a;
+        }
+      }
+      D[o] = r; D[o + 1] = gg; D[o + 2] = b; D[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  for (let y = 3; y < H; y += 6) for (let x = 3; x < W; x += 6) {              // trees
+    const tx = x + (rand() - 0.5) * 5, ty = y + (rand() - 0.5) * 5, rr = (1.3 + rand() * 1.2) * PX;
+    if (bil(WD, tx, ty) <= 0.004) continue;
+    g.fillStyle = 'rgba(52,78,40,.6)'; g.beginPath(); g.arc(tx * PX, ty * PX, rr, 0, 6.283); g.fill();
+    g.fillStyle = 'rgba(130,160,90,.5)'; g.beginPath(); g.arc(tx * PX - rr * 0.3, ty * PX - rr * 0.3, rr * 0.45, 0, 6.283); g.fill();
+  }
+}
+
+/* ============================== formation ============================== */
+function slotPos(u, f, r) {
+  const sp = u.T.sp, lx = (f - (u.files - 1) / 2) * sp, ly = ((u.ranks - 1) / 2 - r) * sp;
+  const c = Math.cos(u.a), s = Math.sin(u.a);
+  P.x = u.x + c * ly - s * lx; P.y = u.y + s * ly + c * lx;
+}
+// Close ranks: keep each man's lateral order, fill files evenly front to back.
+function reform(u) {
+  const men = u.men.filter(s => s.alive); u.men = men;
+  const n = men.length; if (!n) return;
+  const files = Math.max(1, Math.min(u.filesWanted, n)); u.files = files;
+  men.sort((a, b) => a.f - b.f || a.r - b.r);
+  const base = Math.floor(n / files), extra = n - base * files;
+  let k = 0;
+  for (let f = 0; f < files; f++) {
+    const cnt = base + (f < extra ? 1 : 0);
+    const sl = men.slice(k, k + cnt).sort((a, b) => a.r - b.r);
+    for (let r = 0; r < cnt; r++) { sl[r].f = f; sl[r].r = r; }
+    k += cnt;
+  }
+  u.ranks = base + (extra ? 1 : 0);
+  u.width = files * u.T.sp; u.depth = u.ranks * u.T.sp;
+}
+function rectDist(px, py, t) {
+  const c = Math.cos(t.a), s = Math.sin(t.a), dx = px - t.x, dy = py - t.y;
+  const fy = Math.max(Math.abs(dx * c + dy * s) - t.depth / 2, 0), fx = Math.max(Math.abs(-dx * s + dy * c) - t.width / 2, 0);
+  return Math.hypot(fx, fy);
+}
+
+/* ============================== simulation ============================== */
+function prepass() {
+  for (const u of units) { u.near = false; u.ne = null; u.nd = 1e9; }
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i]; if (u.state === 'gone') continue;
+    const ru = u.state === 'rout' ? 35 : Math.hypot(u.width, u.depth) / 2;
+    for (let j = i + 1; j < units.length; j++) {
+      const v = units[j]; if (v.side === u.side || v.state === 'gone') continue;
+      const rv = v.state === 'rout' ? 35 : Math.hypot(v.width, v.depth) / 2;
+      const d = Math.hypot(u.x - v.x, u.y - v.y);
+      if (d < ru + rv + 10) { u.near = true; v.near = true; }
+      if (d < 400) {
+        if (v.state === 'ok') { const r = rectDist(u.x, u.y, v); if (r < u.nd) { u.nd = r; u.ne = v; } }
+        if (u.state === 'ok') { const r = rectDist(v.x, v.y, u); if (r < v.nd) { v.nd = r; v.ne = u; } }
+      }
+    }
+  }
+}
+
+function buildGrid() {
+  head.fill(-1);
+  for (let i = 0; i < S.length; i++) {
+    const s = S[i]; if (!s.alive) continue;
+    const c = clamp((s.x / CELL) | 0, 0, GW - 1) + clamp((s.y / CELL) | 0, 0, GH - 1) * GW;
+    nxt[i] = head[c]; head[c] = i;
+  }
+}
+
+function say(txt, side) {
+  const f = document.getElementById('feed'), d = document.createElement('div');
+  d.textContent = txt; d.style.color = side === ROME ? '#f0a59e' : '#a9cdee';
+  f.appendChild(d);
+  while (f.children.length > 6) f.firstChild.remove();
+  setTimeout(() => { d.style.opacity = 0; setTimeout(() => d.remove(), 1000); }, 7000);
+}
+
+function kill(s, by, flank, missile) {
+  const v = s.u;
+  s.alive = false; v.alive--; v.dirty = true; by.kills++;
+  corpses.push(s.x, s.y, v.side);
+  let hit = (100 / v.n0) * v.mk * (flank === 2 ? 2.6 : flank === 1 ? 1.8 : 1);
+  if (missile) hit *= 0.8; else hit *= 1 + by.mom * by.chargeB * 0.4;
+  v.morale -= hit;
+  if (v.alive <= 0) { v.state = 'gone'; v.orders = []; say(v.name + ' is destroyed', v.side); }
+}
+
+function rout(u) {
+  u.state = 'rout'; u.orders = []; u.rallyT = 0;
+  say(u.name + ' breaks and runs!', u.side);
+  for (const v of units) {
+    if (v === u || v.state !== 'ok' || Math.hypot(v.x - u.x, v.y - u.y) > 140) continue;
+    if (v.side === u.side) v.morale -= v.side === GAUL ? 6 : 4; else v.morale = Math.min(100, v.morale + 5);
+  }
+}
+function rally(u) {
+  u.state = 'ok'; u.rallied = true; u.morale = 30; u.a = u.side === ROME ? -Math.PI / 2 : Math.PI / 2; u.mom = 0;
+  reform(u); say(u.name + ' rallies', u.side);
+}
+
+function unitUpdate(u, dt) {
+  const T = u.T;
+  if (u.sc > 0 && u.state === 'rout') { u.x = u.sx / u.sc; u.y = u.sy / u.sc; }
+  u.eng = u.engC; u.coh = u.sc ? u.cohS / u.sc : 0;
+  if (u.sc) { u.tw = u.cW / u.sc; u.ts = u.cS / u.sc; u.td = u.cD / u.sc; }
+  u.cW = 0; u.cS = 0; u.cD = 0;
+  u.engC = 0; u.cohS = 0; u.sx = 0; u.sy = 0; u.sc = 0;
+  if (u.state !== 'ok') return;
+  if (u.dirty && (u.reformT -= dt) <= 0) { reform(u); u.dirty = false; u.reformT = 1; }
+
+  const canRun = u.run && u.stam > 8;
+  let sp = canRun ? T.run : T.walk;
+  if (u.coh > 4) sp *= 0.5;
+  let mvx = 0, mvy = 0, ta = u.a;
+  const engaged = u.eng >= Math.max(2, 0.25 * Math.min(u.files, u.alive));
+  u.evading = false;
+
+  if (u.skirmish && T.range > 40 && u.ne && u.ne.type !== 'light' && u.nd < 22 + u.depth / 2) {
+    // skirmishers fall back from anything heavier than themselves
+    const dx = u.x - u.ne.x, dy = u.y - u.ne.y, d = Math.hypot(dx, dy) || 1;
+    sp = u.stam > 8 ? T.run : T.walk; mvx = dx / d * sp; mvy = dy / d * sp; u.evading = true;
+  } else {
+    const o = u.orders[0];
+    if (o && o.type === 'attack') {
+      const t = o.target;
+      if (t.state !== 'ok') u.orders.shift();
+      else {
+        const dx = t.x - u.x, dy = t.y - u.y, d = Math.hypot(dx, dy) || 1;
+        let hold = engaged || d < 2;
+        if (!engaged) ta = Math.atan2(dy, dx);
+        if (u.skirmish && u.ammo > 0 && T.range > 40 && rectDist(u.x, u.y, t) < T.range * 0.75) hold = true;
+        if (!hold) { mvx = dx / d * sp; mvy = dy / d * sp; }
+      }
+    } else if (o) {
+      const dx = o.x - u.x, dy = o.y - u.y, d = Math.hypot(dx, dy);
+      if (o.far === undefined) o.far = d > 40;
+      if (d < (o.wp ? 4 : 0.6)) {
+        if (o.wp) u.orders.shift();
+        else { u.x = o.x; u.y = o.y; ta = o.a; if (Math.abs(angDiff(o.a, u.a)) < 0.03) { u.a = o.a; u.orders.shift(); } }
+      } else {
+        const st = Math.min(sp, d / dt); mvx = dx / d * st; mvy = dy / d * st;
+        ta = (o.wp || (o.far && d > 12)) ? Math.atan2(dy, dx) : o.a;
+      }
+    }
+  }
+  const mt = T.turn * dt; u.a += clamp(angDiff(ta, u.a), -mt, mt);
+  // ground: slope along the line of march, and what the men are standing in
+  let slope = 0; const ml = Math.hypot(mvx, mvy);
+  if (ml > 0.01) { const gi = gidx(u.x, u.y); slope = (GX[gi] * mvx + GY[gi] * mvy) / ml; }
+  u.slm = clamp(1 - slope * 1.2, 0.6, 1.1);
+  const KS = KSPD[u.type]; u.tm = (1 - u.tw * (1 - KS[1]) - u.ts * (1 - KS[2]) - u.td * (1 - KS[3])) * u.slm;
+  mvx *= u.tm; mvy *= u.tm;
+  u.x = clamp(u.x + mvx * dt, 8, W - 8); u.y = clamp(u.y + mvy * dt, 8, H - 8);
+  u.spd = Math.hypot(mvx, mvy);
+  u.msp = (u.evading ? T.run * 1.15 : (canRun ? T.run : T.walk) * 1.35);
+
+  // charge momentum & stamina
+  if (u.spd > 0.85 * T.run) u.mom = Math.min(1, u.mom + dt * 0.7);
+  else if (u.eng > 0) u.mom = Math.max(0, u.mom - dt * 0.3);
+  else if (u.spd < T.walk * 0.5 || u.tm < 0.8) u.mom = Math.max(0, u.mom - dt * 0.8);
+  let ds = u.spd > T.walk * 1.1 ? (u.type === 'cav' ? -1.2 : -2) : u.eng > 0 ? -0.6 : u.spd < 1 ? 2.5 : 0.3;
+  ds -= u.td * 2 + (u.spd > 1 ? Math.max(0, slope) * 5 : 0);
+  u.stam = clamp(u.stam + ds * dt, 0, 100);
+
+  // missiles: pila / javelins
+  u.throwT -= dt;
+  const rng = u.ne ? T.range + clamp((elevAt(u.x, u.y) - elevAt(u.ne.x, u.ne.y)) * 1.2, -8, 14) : 0;   // height carries a javelin farther
+  if (u.ammo > 0 && u.throwT <= 0 && u.ne && u.nd - u.depth / 2 < rng && u.eng < u.alive * 0.3) {
+    const t = u.ne;
+    for (const s of u.men) {
+      if (!s.alive || rnd() > 0.8) continue;
+      const q = t.men[(rnd() * t.men.length) | 0];
+      if (!q || !q.alive) continue;
+      const d = Math.hypot(q.x - s.x, q.y - s.y);
+      if (d > rng + 12 || d < 3) continue;
+      shots.push({ x0: s.x, y0: s.y, x1: q.x + (rnd() - .5) * 3, y1: q.y + (rnd() - .5) * 3, t: -rnd() * 0.5, dur: d / 32, q, by: u });
+    }
+    u.ammo--; u.throwT = T.throwCd + rnd();
+  }
+}
+
+const stf = u => 0.6 + 0.4 * u.stam / 100;
+
+function soldierUpdate(s, dt) {
+  const u = s.u, T = u.T;
+  if (u.state === 'rout') {
+    const dir = u.side === ROME ? 1 : -1, sp = T.run * 0.95 * KSPD[u.type][s.k = kindAt(s.x, s.y)];
+    s.x += ((s.idx % 7) - 3) * 0.08 * sp * dt; s.y += dir * sp * dt;
+    u.sx += s.x; u.sy += s.y; u.sc++;
+    if (s.y < 2 || s.y > H - 2) { s.alive = false; u.alive--; u.fled++; if (u.alive <= 0) u.state = 'gone'; }
+    return;
+  }
+  const k = s.k = kindAt(s.x, s.y);
+  if (k === WOOD) u.cW++; else if (k === SHALLOW) u.cS++; else if (k === DEEP) u.cD++;
+  slotPos(u, s.f, s.r);
+  let tx = P.x, ty = P.y, px = 0, py = 0, foe = null, fd = 1e9;
+  const slotD = Math.hypot(tx - s.x, ty - s.y);
+  u.cohS += slotD; u.sx += s.x; u.sy += s.y; u.sc++;
+  s.cd -= dt;
+  if (u.near) {
+    const cx = (s.x / CELL) | 0, cy = (s.y / CELL) | 0;
+    for (let gy = Math.max(0, cy - 2), gy1 = Math.min(GH - 1, cy + 2); gy <= gy1; gy++) {
+      for (let gx = Math.max(0, cx - 2), gx1 = Math.min(GW - 1, cx + 2); gx <= gx1; gx++) {
+        for (let i = head[gx + gy * GW]; i >= 0; i = nxt[i]) {
+          const o = S[i]; if (o === s || !o.alive) continue;
+          const dx = s.x - o.x, dy = s.y - o.y, d2 = dx * dx + dy * dy;
+          const enemy = o.u.side !== u.side;
+          if (enemy && d2 < fd) { fd = d2; foe = o; }
+          if (d2 < 1.21 && d2 > 1e-6) { const d = Math.sqrt(d2), w = (1.1 - d) / d * (enemy ? 1 : 0.5); px += dx * w; py += dy * w; }
+        }
+      }
+    }
+  }
+  if (foe) {
+    const d = Math.sqrt(fd), v = foe.u;
+    if (d <= T.reach + 0.2) {
+      u.engC++;
+      if (slotD < LEASH) { tx = s.x; ty = s.y; }
+      if (s.cd <= 0) {
+        s.cd = 0.9 + rnd() * 0.5;
+        let p = 0.03 * (u.atk * stf(u)) / (v.def * stf(v)), flank = 0;
+        if (v.state === 'rout') p *= 3;
+        else {
+          const dot = ((s.x - foe.x) * Math.cos(v.a) + (s.y - foe.y) * Math.sin(v.a)) / (d || 1);
+          flank = dot < -0.35 ? 2 : dot < 0.35 ? 1 : 0;
+          p *= flank === 2 ? 2.2 : flank === 1 ? 1.5 : 1;
+          if (u.type === 'cav' && v.type === 'heavy' && flank === 0) p *= 0.5;
+        }
+        p *= 1 + u.chargeB * u.mom;
+        // ground
+        p *= clamp(1 + (elevAt(s.x, s.y) - elevAt(foe.x, foe.y)) * 0.5, 0.6, 1.5);          // striking downhill
+        const kv = foe.k;
+        if (kv === WOOD) p *= v.type === 'heavy' ? 1.15 : v.type === 'light' ? 0.75 : 1.4;   // ranks break up among trees
+        else if (kv === SHALLOW) p *= 1.3; else if (kv === DEEP) p *= 1.8;                   // caught in the water
+        if (k === WOOD && u.type === 'cav') p *= 0.6; else if (k === SHALLOW) p *= 0.8; else if (k === DEEP) p *= 0.55;
+        if (rnd() < p) kill(foe, u, flank, false);
+      }
+    } else if (d < 5 && !u.evading && slotD < LEASH && Math.hypot(foe.x - P.x, foe.y - P.y) < LEASH) {
+      tx = foe.x; ty = foe.y;
+    }
+  }
+  const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy);
+  let vx = px * 6, vy = py * 6;
+  if (d > 0.05) { const sp = Math.min(u.msp * u.slm * KSPD[u.type][k], d / dt); vx += dx / d * sp; vy += dy / d * sp; }
+  s.x += vx * dt; s.y += vy * dt;
+}
+
+function step(dt) {
+  time += dt;
+  prepass();
+  buildGrid();
+  for (const u of units) if (u.state !== 'gone') unitUpdate(u, dt);
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i]; if (u.state !== 'ok' || u.type !== 'heavy' || (u.orders[0] && u.orders[0].type === 'move')) continue;
+    for (let j = i + 1; j < units.length; j++) {
+      const v = units[j]; if (v.side !== u.side || v.state !== 'ok' || v.type !== 'heavy' || (v.orders[0] && v.orders[0].type === 'move')) continue;
+      let dx = u.x - v.x, dy = u.y - v.y, d = Math.hypot(dx, dy); if (d >= 0.55 * Math.min(u.width, v.width)) continue;
+      if (d < 0.01) { dx = -Math.sin(u.a) * (i % 2 ? 1 : -1); dy = Math.cos(u.a) * (i % 2 ? 1 : -1); d = 1; }
+      const k = 3 * dt / d; u.x += dx * k; u.y += dy * k; v.x -= dx * k; v.y -= dy * k;
+    }
+  }
+  for (let i = 0; i < S.length; i++) if (S[i].alive) soldierUpdate(S[i], dt);
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const sh = shots[i]; sh.t += dt;
+    if (sh.t >= sh.dur) {
+      const q = sh.q;
+      if (q.alive && Math.hypot(q.x - sh.x1, q.y - sh.y1) < 2.5) {
+        let p = MISSILE_KILL[q.u.type];
+        if (q.u.side === ROME && q.u.type === 'heavy') p *= 0.8;
+        if (q.k === WOOD) p *= 0.5;
+        if (rnd() < p) kill(q, sh.by, 0, true);
+      }
+      shots[i] = shots[shots.length - 1]; shots.pop();
+    }
+  }
+  if ((tickT -= dt) <= 0) { tickT = 0.5; moraleTick(); }
+  if ((aiT -= dt) <= 0) { aiT = 1; aiTick(); }
+}
+
+function moraleTick() {
+  for (const u of units) {
+    if (u.state === 'ok') {
+      if (!u.near) u.morale = Math.min(100, u.morale + 0.75);
+      if (u.morale <= 0) rout(u);
+    } else if (u.state === 'rout') {
+      if (!u.ne || u.nd > 90) { u.rallyT += 0.5; if (u.rallyT > 15 && !u.rallied && u.alive >= 0.25 * u.n0) rally(u); }
+      else u.rallyT = 0;
+    }
+  }
+  if (over || time < 1) return;
+  const okR = units.some(u => u.side === ROME && u.state === 'ok'), okG = units.some(u => u.side === GAUL && u.state === 'ok');
+  if (!okR || !okG) {
+    over = true; paused = true;
+    const lost = side => units.filter(u => u.side === side).reduce((a, u) => a + u.n0 - u.alive - u.fled, 0);
+    document.getElementById('endT').textContent = okR ? 'VICTORIA' : 'CLADES';
+    document.getElementById('endP').textContent =
+      (okR ? 'The Gallic host is broken.' : 'The legion is swept from the field.') +
+      `  Roman dead: ${lost(ROME)} · Gallic dead: ${lost(GAUL)} · ${fmt(time)}`;
+    document.getElementById('end').style.display = 'flex';
+  }
+}
+
+/* ============================== enemy AI ==============================
+   An army-level plan (hold a hill, advance in line, wait behind a river, cross at a ford, charge)
+   plus per-arm tactics: warbands pick targets by ground and overlap flanks, cavalry works the
+   wings and avoids woods, javelinmen look for height and cover. */
+let ai = {};
+const AIMSG = { hold: 'The Gauls take the high ground', advance: 'The Gauls advance in line', charge: 'The Gauls charge!', bank: 'The Gauls wait behind the river', cross: 'The Gauls make for a ford' };
+function aiMode(m) { if (ai.mode === m) return; ai.mode = m; ai.modeT = time; say(AIMSG[m], GAUL); }
+const cen = us => { let x = 0, y = 0, n = 0; for (const u of us) { x += u.x * u.alive; y += u.y * u.alive; n += u.alive; } return { x: x / n, y: y / n }; };
+const sameBank = (a, b) => !river || riverSide(a.x, a.y) === riverSide(b.x, b.y);
+const wet = v => v.ts + v.td > 0.15;
+const inMap = (x, y) => x > 12 && x < W - 12 && y > 12 && y < H - 12;
+function setMove(u, x, y, a) {
+  x = clamp(x, 12, W - 12); y = clamp(y, 12, H - 12);
+  const o = u.orders[0];
+  if (o && o.type === 'move' && !o.wp && Math.hypot(o.x - x, o.y - y) < 6 && Math.abs(angDiff(o.a, a)) < 0.15) return;
+  if (!o && Math.hypot(u.x - x, u.y - y) < 3 && Math.abs(angDiff(u.a, a)) < 0.1) return;
+  u.orders = [{ type: 'move', x, y, a }];
+}
+function fordRoute(u, f) {
+  const sd = riverSide(u.x, u.y), fy = river(f);
+  return [{ type: 'move', wp: true, ford: f, x: f, y: fy + sd * 24, a: 0 }, { type: 'move', wp: true, ford: f, x: f, y: fy - sd * 28, a: 0 }];
+}
+function pickFord(from, to, avoid) {            // shortest way round, shunning fords the Romans are sitting on
+  let bf = fords[0], bd = 1e9; const sd = riverSide(from.x, from.y);
+  for (const f of fords) {
+    if (f === avoid && fords.length > 1) continue;
+    const fy = river(f); let d = Math.hypot(f - from.x, fy - from.y) + Math.hypot(f - to.x, fy - to.y);
+    for (const v of units) if (v.side === ROME && v.state === 'ok' && Math.hypot(v.x - f, v.y - (fy - sd * 40)) < 170) d += v.alive * 1.5;
+    if (d < bd) { bd = d; bf = f; }
+  }
+  return bf;
+}
+const clearSpot = (x, y, t, r) => inMap(x, y) && kindAt(x, y) !== DEEP && !units.some(v => v !== t && v.side === ROME && v.state === 'ok' && rectDist(x, y, v) < r);
+function openFlank(u, t) {                      // a point beside t's line that no other cohort covers
+  const rx = -Math.sin(t.a), ry = Math.cos(t.a), lat = (u.x - t.x) * rx + (u.y - t.y) * ry;
+  for (const sd of (lat >= 0 ? [1, -1] : [-1, 1])) {
+    const x = t.x + rx * sd * (t.width / 2 + 30), y = t.y + ry * sd * (t.width / 2 + 30);
+    if (clearSpot(x, y, t, 16)) return { x, y, done: Math.sign(lat) === sd && Math.abs(lat) > t.width / 2 + 12 };
+  }
+  return null;
+}
+
+function planOpening(gc, rc, heavy) {
+  ai.men0 = heavy.reduce((a, u) => a + u.alive, 0);
+  if (river && !sameBank(gc, rc)) { aiMode('bank'); ai.until = time + 30 + Math.abs(gc.y - river(gc.x)) / 7; return; }
+  let best = null, bs = -1e9; const d0 = Math.hypot(gc.x - rc.x, gc.y - rc.y);
+  for (let y = gc.y - 120; y <= gc.y + 180; y += 20) for (let x = gc.x - 240; x <= gc.x + 240; x += 20) {
+    if (x < 140 || x > W - 140 || y < 70 || y > H - 70 || !sameBank({ x, y }, gc)) continue;
+    const dR = Math.hypot(x - rc.x, y - rc.y); if (dR < 170 || dR > d0 + 40) continue;
+    const e = elevAt(x, y), e2 = elevAt(x + (rc.x - x) / dR * 60, y + (rc.y - y) / dR * 60);
+    const sc = e + (e - e2) * 0.8 - Math.hypot(x - gc.x, y - gc.y) * 0.04 - (kindAt(x, y) === WOOD ? 6 : 0);
+    if (sc > bs) { bs = sc; best = { x, y, e }; }
+  }
+  if (best && best.e >= 9) { ai.pos = best; ai.until = time + 50 + Math.hypot(best.x - gc.x, best.y - gc.y) / 7; aiMode('hold'); }
+  else aiMode('advance');
+}
+
+function aiTick() {
+  if (time < 2) return;
+  const R = units.filter(v => v.side === ROME && v.state === 'ok'), G = units.filter(v => v.side === GAUL && v.state === 'ok');
+  if (!R.length || !G.length) return;
+  const heavy = G.filter(u => u.type === 'heavy');
+  const rc = cen(R), gc = cen(heavy.length ? heavy : G);
+  const axis = Math.atan2(rc.y - gc.y, rc.x - gc.x), ax = Math.cos(axis), ay = Math.sin(axis);
+  if (!ai.mode) planOpening(gc, rc, heavy);
+  const split = river && !sameBank(gc, rc);
+  if (split && (ai.mode === 'hold' || ai.mode === 'advance')) { aiMode('bank'); ai.until = time + 30; }
+  if (!split && (ai.mode === 'bank' || ai.mode === 'cross')) aiMode('charge');
+  if (!heavy.length) aiMode('charge');
+  const noCross = ai.mode === 'bank';
+
+  const load = new Map();
+  for (const u of heavy) { const o = u.orders[0]; if (o && o.type === 'attack') load.set(o.target, (load.get(o.target) || 0) + 1); }
+  const threatened = u => u.eng > 0 || (u.ne && u.nd < 40 && u.ne.type !== 'light' && (sameBank(u, u.ne) || wet(u.ne)));
+
+  const assign = u => {                           // choose a target with an eye to the ground, and overlap where there is room
+    const o = u.orders[0];
+    if (o && o.type === 'attack' && o.target.state === 'ok' && (u.eng > 0 || rectDist(u.x, u.y, o.target) < 60)) { u.run = u.stam > 20; return; }
+    if (u.eng === 0 && o && ((o.ford && u.nd > 50) || u.ai.flankT > time)) return;
+    if (o && o.type === 'attack') load.set(o.target, (load.get(o.target) || 1) - 1);
+    let best = null, bs = 1e9; const eu = elevAt(u.x, u.y);
+    for (const v of R) {
+      const same = sameBank(u, v); if (!same && !wet(v) && noCross) continue;
+      let sc = rectDist(u.x, u.y, v) + 28 * (load.get(v) || 0) + clamp((elevAt(v.x, v.y) - eu) * 1.5, -15, 30);   // dislike charging uphill
+      if (wet(v)) sc -= 50;                                                                                  // catch them in the water
+      if (v.type === 'light') sc += 45; else if (v.type === 'cav') sc += 30;                                 // don't chase what can't be caught
+      if (!same) sc += 150; if (v.eng > 0) sc -= 10;
+      if (sc < bs) { bs = sc; best = v; }
+    }
+    if (!best) return;
+    load.set(best, (load.get(best) || 0) + 1);
+    const d = rectDist(u.x, u.y, best);
+    if (river && !sameBank(u, best) && !wet(best) && d > 50) { u.orders = fordRoute(u, pickFord(u, best)); u.run = false; return; }
+    if (load.get(best) > 1 && d > 30) {
+      const fl = openFlank(u, best);
+      if (fl) { u.orders = fl.done ? [] : [{ type: 'move', wp: true, x: fl.x, y: fl.y, a: 0 }]; u.orders.push({ type: 'attack', target: best }); u.ai.flankT = time + 8; u.run = u.stam > 25; return; }
+    }
+    u.orders = [{ type: 'attack', target: best }]; u.run = d < 70 && u.stam > 20;
+  };
+  const place = (us, cx, cy, face, gap) => {       // dress a line, keeping each band's place in it
+    const rx = -Math.sin(face), ry = Math.cos(face);
+    const l = [...us].sort((a, b) => ((a.x - cx) * rx + (a.y - cy) * ry) - ((b.x - cx) * rx + (b.y - cy) * ry));
+    l.forEach((u, i) => {
+      if (threatened(u)) { assign(u); return; }
+      const off = (i - (l.length - 1) / 2) * gap; u.run = false; setMove(u, cx + rx * off, cy + ry * off, face);
+    });
+  };
+
+  let front = heavy.filter(u => !u.reserve), res = heavy.filter(u => u.reserve);
+  let dH = 1e9; for (const f of front) for (const v of R) if (v.type !== 'light' && sameBank(f, v)) dH = Math.min(dH, rectDist(f.x, f.y, v));
+  const men = heavy.reduce((a, u) => a + u.alive, 0);
+
+  if (ai.mode === 'hold') {                        // make them climb to us, then charge downhill
+    const face = Math.atan2(rc.y - ai.pos.y, rc.x - ai.pos.x), c = Math.cos(face), s = Math.sin(face);
+    place(front, ai.pos.x, ai.pos.y, face, 42); place(res, ai.pos.x - c * 45, ai.pos.y - s * 45, face, 80);
+    if (dH < 75) aiMode('charge'); else if (time > ai.until || men < ai.men0 * 0.93) aiMode('advance');
+  } else if (ai.mode === 'advance') {
+    const fc = cen(front.length ? front : heavy);
+    place(front, fc.x + ax * 55, fc.y + ay * 55, axis, 42); place(res, fc.x - ax * 45, fc.y - ay * 45, axis, 80);
+    if (dH < 100) aiMode('charge');
+  } else if (ai.mode === 'bank') {                 // let them wade over and hit them as they come out
+    const sd = riverSide(gc.x, gc.y), x = clamp(rc.x, 200, W - 200), y = river(x) + sd * 55, face = sd > 0 ? -Math.PI / 2 : Math.PI / 2;
+    place(front, x, y, face, 42); place(res, x, y + sd * 45, face, 80);
+    if (R.some(v => sameBank(v, gc) || wet(v))) ai.until = Math.max(ai.until, time + 15);
+    else if (time > ai.until) { ai.ford = pickFord(gc, rc); aiMode('cross'); }
+  } else if (ai.mode === 'cross') {                // over by the least defended ford, re-form, then attack
+    const sd = riverSide(gc.x, gc.y), f = ai.ford, asm = { x: f, y: river(f) - sd * 80 }, face = Math.atan2(rc.y - asm.y, rc.x - asm.x);
+    const crossed = heavy.filter(u => riverSide(u.x, u.y) !== sd);
+    for (const u of heavy) {
+      if (crossed.includes(u)) continue;
+      if (threatened(u)) { assign(u); continue; }
+      if (!(u.orders[0] && u.orders[0].ford)) u.orders = fordRoute(u, f); u.run = false;
+    }
+    place(crossed, asm.x, asm.y, face, 42);
+    if (crossed.some(u => u.nd < 60) || time - ai.modeT > 100) aiMode('charge');
+  }
+  if (ai.mode === 'charge') {
+    const waver = front.some(f => f.morale < 30) || units.some(u => u.side === GAUL && u.type === 'heavy' && u.state !== 'ok');
+    const all = time - ai.modeT > 25 || waver || !front.length;                 // reserves go in to shore up or to overlap
+    for (const u of res) if (all || u.nd < 70) u.reserve = false;
+    res = heavy.filter(u => u.reserve); front = heavy.filter(u => !u.reserve);
+    if (res.length && front.length) { const fc = cen(front); place(res, fc.x - ax * 55, fc.y - ay * 55, axis, 80); }
+    front.sort((a, b) => a.nd - b.nd); for (const u of front) assign(u);
+  }
+
+  const allowCross = !river || ai.mode === 'cross' || ai.mode === 'charge';
+  for (const u of G) {
+    if (u.type === 'cav') cavAI(u, R, G, gc, axis, allowCross, heavy.length);
+    else if (u.type === 'light') skirmishAI(u, R, gc, axis, allowCross, heavy.length);
+  }
+}
+
+function cavAI(u, R, G, gc, axis, allowCross, nHeavy) {
+  const A = u.ai;
+  if (u.stam < 15) u.run = false; else if (u.stam > 40) u.run = true;
+  if (A.rest) { if (u.stam > 60 || u.nd < 50) A.rest = false; else return; }
+  if (u.eng > 0) {                                  // don't grind against formed infantry: pull out and charge again
+    if (!A.engT) A.engT = time;
+    const o = u.orders[0], t = o && o.type === 'attack' ? o.target : null;
+    if (t && t.type === 'heavy' && t.state === 'ok' && u.mom < 0.1 && time - A.engT > 7) {
+      const dx = u.x - t.x, dy = u.y - t.y, l = Math.hypot(dx, dy) || 1;
+      u.orders = [{ type: 'move', wp: true, x: clamp(u.x + dx / l * 85, 12, W - 12), y: clamp(u.y + dy / l * 85, 12, H - 12), a: 0 }, { type: 'attack', target: t }];
+      A.t = t; A.until = time + 12; A.engT = 0; u.run = true;
+    }
+    return;
+  }
+  A.engT = 0;
+  if (u.stam < 18 && u.nd > 40 && u.ne) {           // blown horses: fall back and breathe
+    const dx = u.x - u.ne.x, dy = u.y - u.ne.y, l = Math.hypot(dx, dy) || 1;
+    A.rest = true; A.t = null; u.run = false; setMove(u, u.x + dx / l * 90, u.y + dy / l * 90, Math.atan2(-dy, -dx)); return;
+  }
+  if (u.orders.length && A.t && A.t.state === 'ok' && time < A.until) return;
+  let cavNear = 0; for (const g of G) if (g.type === 'cav' && Math.hypot(g.x - u.x, g.y - u.y) < 200) cavNear += g.alive;
+  let best = null, bs = 1e9; const eu = elevAt(u.x, u.y);
+  for (const v of R) {
+    const same = sameBank(u, v); if (!same && !wet(v) && !allowCross) continue;
+    let sc = rectDist(u.x, u.y, v) / 3;
+    if (v.type === 'cav') sc += cavNear >= v.alive * 0.8 ? -45 : 30;      // fight their horse only with the numbers
+    else if (v.type === 'light') sc -= 50;                               // ride down skirmishers
+    else sc += v.eng > 0 ? -30 : 45;                                     // heavy foot: only when pinned, and from behind
+    if (v.tw > 0.4) sc += 80;                                            // never into the trees
+    if (wet(v)) sc -= 40;
+    sc += clamp((elevAt(v.x, v.y) - eu) * 2, -10, 30);
+    if (!same) sc += 40;
+    if (sc < bs) { bs = sc; best = v; }
+  }
+  if (!best || (bs > 55 && nHeavy)) {               // nothing worth a charge yet: wait on the wing, out of the woods
+    const rx = -Math.sin(axis), ry = Math.cos(axis), sd = ((u.x - gc.x) * rx + (u.y - gc.y) * ry) >= 0 ? 1 : -1;
+    let x = 0, y = 0;
+    const back = (u.id % 3) * 28;                 // close enough to pounce, each squadron on its own ground
+    for (let k = 0; k < 4; k++) { const off = Math.min(nHeavy, 6) * 21 + 55 + k * 45; x = gc.x + rx * sd * off - Math.cos(axis) * back; y = gc.y + ry * sd * off - Math.sin(axis) * back; if (inMap(x, y) && kindAt(x, y) === OPEN) break; }
+    A.t = null; setMove(u, x, y, axis); return;
+  }
+  A.t = best; A.until = time + 8; u.orders = [];
+  if (river && !sameBank(u, best) && !wet(best)) { u.orders = fordRoute(u, pickFord(u, best, ai.ford)); return; }
+  if (best.type === 'heavy') {                      // ride round to the rear, by whichever side is open ground
+    const t = best, fx = Math.cos(t.a), fy = Math.sin(t.a), rx = -fy, ry = fx;
+    const lat = (u.x - t.x) * rx + (u.y - t.y) * ry, frontness = (u.x - t.x) * fx + (u.y - t.y) * fy;
+    const bx = t.x - fx * 55, by = t.y - fy * 55, good = (x, y) => clearSpot(x, y, t, 20) && kindAt(x, y) !== WOOD;
+    if (frontness > -20) {
+      let done = false;
+      for (const sd of (lat >= 0 ? [1, -1] : [-1, 1])) {
+        const x = t.x + rx * sd * (t.width / 2 + 50), y = t.y + ry * sd * (t.width / 2 + 50);
+        if (!good(x, y)) continue;
+        u.orders.push({ type: 'move', wp: true, x, y, a: 0 });
+        if (good(bx, by)) u.orders.push({ type: 'move', wp: true, x: bx, y: by, a: 0 });
+        done = true; break;
+      }
+      if (!done) { const fl = openFlank(u, t); if (fl && !fl.done) u.orders.push({ type: 'move', wp: true, x: fl.x, y: fl.y, a: 0 }); }
+    } else if (good(bx, by) && Math.hypot(u.x - bx, u.y - by) > 30) u.orders.push({ type: 'move', wp: true, x: bx, y: by, a: 0 });
+  }
+  u.orders.push({ type: 'attack', target: best });
+}
+
+function skirmishAI(u, R, gc, axis, allowCross, nHeavy) {
+  const A = u.ai;
+  if (u.ammo <= 0) {                                // javelins spent: look for a flank, otherwise keep behind the line
+    u.skirmish = false; if (u.eng > 0) return;
+    let t = null, bd = 1e9, fl = null;
+    for (const v of R) {
+      if (!sameBank(u, v) && !allowCross) continue;
+      const d = rectDist(u.x, u.y, v);
+      if (v.type === 'light' && d < 150 && d - 200 < bd) { bd = d - 200; t = v; fl = null; }
+      else if (v.type === 'heavy' && v.eng > 0 && d < bd) { const f = openFlank(u, v); if (f) { bd = d; t = v; fl = f; } }
+      else if (!nHeavy && d < bd) { bd = d; t = v; fl = null; }
+    }
+    if (!t) { setMove(u, gc.x - Math.cos(axis) * 70, gc.y - Math.sin(axis) * 70, axis); return; }
+    if (u.orders.length && A.t === t && time < (A.until || 0)) return;
+    A.t = t; A.until = time + 8;
+    u.orders = river && !sameBank(u, t) && !wet(t) ? fordRoute(u, pickFord(u, t)) : fl && !fl.done ? [{ type: 'move', wp: true, x: fl.x, y: fl.y, a: 0 }] : [];
+    u.orders.push({ type: 'attack', target: t }); return;
+  }
+  if (time < (A.until || 0)) return; A.until = time + 4;
+  let t = null, bs = 1e9;
+  for (const v of R) {                              // a target the javelins will bite on
+    const same = sameBank(u, v);
+    let sc = rectDist(u.x, u.y, v) + (v.tw > 0.4 ? 40 : -20) + (v.type === 'heavy' ? 0 : -15) + (same ? 0 : allowCross ? 60 : 25);
+    if (sc < bs) { bs = sc; t = v; }
+  }
+  if (!t) return;
+  let bp = null, ps = -1e9;
+  for (let k = 0; k < 12; k++) {                    // a throwing spot: high, covered, off their flank, away from trouble
+    const ang = k * Math.PI / 6, rel = ang - t.a;
+    const ext = Math.abs(Math.cos(rel)) * t.depth / 2 + Math.abs(Math.sin(rel)) * t.width / 2 + 44;
+    const x = t.x + Math.cos(ang) * ext, y = t.y + Math.sin(ang) * ext; if (!inMap(x, y)) continue;
+    const kd = kindAt(x, y), same = sameBank(u, { x, y });
+    let sc = elevAt(x, y) * 1.2 + (kd === WOOD ? 10 : 0) - (kd >= SHALLOW ? 200 : 0) - Math.hypot(x - u.x, y - u.y) * 0.12 - Math.hypot(x - gc.x, y - gc.y) * 0.03 - Math.cos(rel) * 6;
+    if (!same) sc -= allowCross ? 60 : 500;
+    for (const w of R) { if (w === t) continue; const d = rectDist(x, y, w); if (w.type !== 'light' && d < 40) sc -= 40; if (w.type === 'cav' && d < 120) sc -= 25; }
+    if (sc > ps) { ps = sc; bp = { x, y }; }
+  }
+  if (!bp || ps < -300) {                           // can't reach: line the near bank opposite them
+    if (!river) return; const sd = riverSide(u.x, u.y), x = clamp(t.x, 30, W - 30);
+    bp = { x, y: river(x) + sd * 16 };
+  }
+  const face = Math.atan2(t.y - bp.y, t.x - bp.x);
+  u.run = Math.hypot(bp.x - u.x, bp.y - u.y) > 80 && u.stam > 30;
+  if (river && !sameBank(u, bp)) { u.orders = fordRoute(u, pickFord(u, bp)); u.orders.push({ type: 'move', x: bp.x, y: bp.y, a: face }); }
+  else setMove(u, bp.x, bp.y, face);
+}
+
+/* ============================== view ============================== */
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let cw = 0, ch = 0, dpr = 1;
+const cam = { x: W / 2, y: 510, z: 1.5 };
+const minZ = () => Math.min(cw / W, ch / H) * 0.85;
+function resize() {
+  dpr = window.devicePixelRatio || 1; cw = innerWidth; ch = innerHeight;
+  cv.width = cw * dpr; cv.height = ch * dpr;
+}
+const sx = x => (x - cam.x) * cam.z + cw / 2, sy = y => (y - cam.y) * cam.z + ch / 2;
+const wx = x => (x - cw / 2) / cam.z + cam.x, wy = y => (y - ch / 2) / cam.z + cam.y;
+const foot = u => [Math.max((u.width + 1.5) * cam.z, 26), Math.max((u.depth + 1.5) * cam.z, 15)];
+
+function unitAt(mx, my, pred) {
+  const x = wx(mx), y = wy(my); let best = null, bd = 1e9;
+  for (const u of units) {
+    if (u.state !== 'ok' || (pred && !pred(u))) continue;
+    const [wd, dp] = foot(u), c = Math.cos(u.a), s = Math.sin(u.a), dx = x - u.x, dy = y - u.y;
+    if (Math.abs(dx * c + dy * s) * cam.z <= dp / 2 + 3 && Math.abs(-dx * s + dy * c) * cam.z <= wd / 2 + 3) {
+      const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = u; }
+    }
+  }
+  return best;
+}
+
+function boxPath(x, y, a, wd, dp) {  // oriented rectangle in screen space; x-axis = facing
+  const c = Math.cos(a), s = Math.sin(a), hx = dp / 2, hy = wd / 2;
+  ctx.beginPath();
+  ctx.moveTo(x + c * hx - s * hy, y + s * hx + c * hy); ctx.lineTo(x + c * hx + s * hy, y + s * hx - c * hy);
+  ctx.lineTo(x - c * hx + s * hy, y - s * hx - c * hy); ctx.lineTo(x - c * hx - s * hy, y - s * hx + c * hy);
+  ctx.closePath();
+}
+
+function drawOrders(u, alpha) {
+  if (!u.orders.length) return;
+  let x = sx(u.x), y = sy(u.y);
+  ctx.globalAlpha = alpha; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+  for (const o of u.orders) {
+    const atk = o.type === 'attack', ox = sx(atk ? o.target.x : o.x), oy = sy(atk ? o.target.y : o.y);
+    ctx.strokeStyle = atk ? '#7a0d08' : '#6b5210';
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ox, oy); ctx.stroke();
+    if (!atk && !o.wp) {
+      const [wd, dp] = foot(u);
+      ctx.setLineDash([]); boxPath(ox, oy, o.a, wd, dp); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + Math.cos(o.a) * (dp / 2 + 8), oy + Math.sin(o.a) * (dp / 2 + 8)); ctx.stroke();
+      ctx.setLineDash([6, 4]);
+    }
+    x = ox; y = oy;
+  }
+  ctx.setLineDash([]); ctx.globalAlpha = 1;
+}
+
+function draw() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#14110d'; ctx.fillRect(0, 0, cw, ch);
+  const z = cam.z, x0 = sx(0), y0 = sy(0);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(terrCv, x0, y0, W * z, H * z);
+  ctx.strokeStyle = '#5b4a2c'; ctx.lineWidth = 2; ctx.strokeRect(x0, y0, W * z, H * z);
+
+  const t = clamp((z - LOD0) / (LOD1 - LOD0), 0, 1), dotA = t, rectA = 1 - t;
+
+  // the fallen
+  if (z > 1.3) {
+    const r = Math.max(1, 0.35 * z);
+    for (let i = 0; i < corpses.length; i += 3) {
+      ctx.fillStyle = corpses[i + 2] === ROME ? 'rgba(120,30,25,.28)' : 'rgba(25,60,100,.28)';
+      ctx.fillRect(sx(corpses[i]) - r / 2, sy(corpses[i + 1]) - r / 2, r, r);
+    }
+  }
+
+  // orders: selected always, everyone of ours while stopped
+  for (const u of units) if (u.side === ROME && u.state === 'ok') { const s = sel.includes(u); if (s || paused) drawOrders(u, s ? 0.9 : 0.3); }
+
+  // every man a dot
+  if (dotA > 0) {
+    for (const u of units) {
+      if (u.state === 'gone') continue;
+      if (u.state === 'ok') { const R = (Math.hypot(u.width, u.depth) / 2 + 12) * z, ux = sx(u.x), uy = sy(u.y); if (ux < -R || uy < -R || ux > cw + R || uy > ch + R) continue; }
+      ctx.globalAlpha = dotA * (u.state === 'rout' ? 0.55 : 1);
+      ctx.fillStyle = COL[u.side][u.type];
+      const r = Math.max(0.8, (u.type === 'cav' ? 0.6 : 0.4) * z);
+      if (r < 1.7) { for (const s of u.men) if (s.alive) ctx.fillRect(sx(s.x) - r, sy(s.y) - r, r * 2, r * 2); }
+      else { ctx.beginPath(); for (const s of u.men) if (s.alive) { const px = sx(s.x), py = sy(s.y); ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, 6.283); } ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // every cohort a rectangle
+  if (rectA > 0) {
+    for (const u of units) {
+      if (u.state === 'gone') continue;
+      const routing = u.state === 'rout', x = sx(u.x), y = sy(u.y), C = COL[u.side];
+      const [wd, dp] = routing ? [26, 15] : foot(u), a = routing ? (u.side === ROME ? Math.PI / 2 : -Math.PI / 2) : u.a;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      ctx.globalAlpha = rectA * (routing ? 0.45 : 1);
+      ctx.fillStyle = C.rect; ctx.fillRect(-dp / 2, -wd / 2, dp, wd);
+      ctx.strokeStyle = C.edge; ctx.lineWidth = 1.5; if (routing) ctx.setLineDash([3, 3]);
+      ctx.strokeRect(-dp / 2, -wd / 2, dp, wd); ctx.setLineDash([]);
+      ctx.strokeStyle = '#f3e9cf'; ctx.fillStyle = '#f3e9cf';
+      if (u.type === 'heavy') {            // two crossed lines
+        ctx.lineWidth = 1.6; ctx.beginPath();
+        ctx.moveTo(-dp / 2, -wd / 2); ctx.lineTo(dp / 2, wd / 2); ctx.moveTo(-dp / 2, wd / 2); ctx.lineTo(dp / 2, -wd / 2); ctx.stroke();
+      } else if (u.type === 'light') {     // one dot
+        ctx.beginPath(); ctx.arc(0, 0, Math.min(3, dp / 2 - 2.5), 0, 6.283); ctx.fill();
+      } else {                             // one light diagonal
+        ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(-dp / 2, wd / 2); ctx.lineTo(dp / 2, -wd / 2); ctx.stroke();
+      }
+      if (!routing) { ctx.strokeStyle = '#f3e9cf'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(dp / 2, -wd / 2); ctx.lineTo(dp / 2, wd / 2); ctx.stroke(); }
+      ctx.restore();
+      if (!routing) {                      // strength over morale
+        const hy = Math.abs(Math.cos(a)) * wd / 2 + Math.abs(Math.sin(a)) * dp / 2 + 4;
+        ctx.globalAlpha = rectA;
+        ctx.fillStyle = 'rgba(20,15,10,.55)'; ctx.fillRect(x - 12, y + hy, 24, 5);
+        ctx.fillStyle = C.edge; ctx.fillRect(x - 12, y + hy, 24 * u.alive / u.n0, 3);
+        ctx.fillStyle = u.morale > 50 ? '#c9a227' : u.morale > 25 ? '#d0701c' : '#e02a1c'; ctx.fillRect(x - 12, y + hy + 3, 24 * clamp(u.morale, 0, 100) / 100, 2);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // selection
+  for (const u of sel) {
+    if (u.state !== 'ok') continue;
+    const [wd, dp] = foot(u);
+    ctx.strokeStyle = u.side === ROME ? '#ffd84a' : '#ffffff'; ctx.lineWidth = 2;
+    boxPath(sx(u.x), sy(u.y), u.a, wd + 6, dp + 6); ctx.stroke();
+    if (dotA > 0.5) { const c = Math.cos(u.a), s = Math.sin(u.a), fx = sx(u.x) + c * (dp / 2 + 3), fy = sy(u.y) + s * (dp / 2 + 3); ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx + c * 9, fy + s * 9); ctx.stroke(); }
+  }
+
+  // missiles
+  ctx.strokeStyle = 'rgba(40,30,20,.75)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (const sh of shots) {
+    if (sh.t < 0) continue;
+    const k = sh.t / sh.dur, k0 = Math.max(0, k - 0.12);
+    ctx.moveTo(sx(sh.x0 + (sh.x1 - sh.x0) * k0), sy(sh.y0 + (sh.y1 - sh.y0) * k0));
+    ctx.lineTo(sx(sh.x0 + (sh.x1 - sh.x0) * k), sy(sh.y0 + (sh.y1 - sh.y0) * k));
+  }
+  ctx.stroke();
+
+  // drag feedback
+  if (drag && drag.kind === 'box' && drag.moved) {
+    ctx.strokeStyle = '#ffd84a'; ctx.fillStyle = 'rgba(255,216,74,.1)'; ctx.lineWidth = 1;
+    ctx.fillRect(drag.x, drag.y, mouse.x - drag.x, mouse.y - drag.y); ctx.strokeRect(drag.x, drag.y, mouse.x - drag.x, mouse.y - drag.y);
+  }
+  if (drag && drag.kind === 'order' && drag.moved) {
+    const a = Math.atan2(mouse.y - drag.y, mouse.x - drag.x);
+    ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 2;
+    for (const p of planMove(wx(drag.x), wy(drag.y), a, false)) { const [wd, dp] = foot(p.u); boxPath(sx(p.x), sy(p.y), p.a, wd, dp); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(drag.x, drag.y); ctx.lineTo(mouse.x, mouse.y); ctx.stroke();
+    ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 4, 0, 6.283); ctx.fillStyle = '#ffd84a'; ctx.fill();
+  }
+}
+
+/* ============================== orders & input ============================== */
+const mine = () => sel.filter(u => u.side === ROME && u.state === 'ok');
+const endState = (u, queue) => { if (queue) for (let i = u.orders.length - 1; i >= 0; i--) if (u.orders[i].type === 'move') return u.orders[i]; return u; };
+
+function planMove(x, y, face, queue) {      // keep the group's shape; a dragged facing wheels the whole group
+  const us = mine(); if (!us.length) return [];
+  const st = us.map(u => endState(u, queue));
+  const cx = st.reduce((a, s) => a + s.x, 0) / us.length, cy = st.reduce((a, s) => a + s.y, 0) / us.length;
+  const rot = face === null ? 0 : angDiff(face, st[0].a), c = Math.cos(rot), s = Math.sin(rot);
+  return us.map((u, i) => {
+    const dx = st[i].x - cx, dy = st[i].y - cy;
+    return { u, x: clamp(x + dx * c - dy * s, 10, W - 10), y: clamp(y + dx * s + dy * c, 10, H - 10), a: st[i].a + rot };
+  });
+}
+function give(u, o, queue) { if (queue) u.orders.push(o); else u.orders = [o]; }
+
+const mouse = { x: 0, y: 0 }; let drag = null; const keys = {};
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('mousedown', e => {
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  const right = e.button === 2 || (e.button === 0 && e.ctrlKey);
+  drag = { kind: e.button === 1 ? 'pan' : right ? 'order' : 'box', x: e.clientX, y: e.clientY, moved: false, shift: e.shiftKey };
+  if (e.button === 1) e.preventDefault();
+});
+addEventListener('mousemove', e => {
+  if (drag && drag.kind === 'pan') { cam.x -= (e.clientX - mouse.x) / cam.z; cam.y -= (e.clientY - mouse.y) / cam.z; }
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  if (drag && Math.hypot(mouse.x - drag.x, mouse.y - drag.y) > (drag.kind === 'order' ? 12 : 5)) drag.moved = true;
+});
+addEventListener('mouseup', e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.kind === 'box') {
+    if (!d.shift) sel = [];
+    if (d.moved) {
+      const ax = Math.min(wx(d.x), wx(mouse.x)), bx = Math.max(wx(d.x), wx(mouse.x)), ay = Math.min(wy(d.y), wy(mouse.y)), by = Math.max(wy(d.y), wy(mouse.y));
+      for (const u of units) if (u.side === ROME && u.state === 'ok' && u.x >= ax && u.x <= bx && u.y >= ay && u.y <= by && !sel.includes(u)) sel.push(u);
+    } else {
+      const u = unitAt(d.x, d.y, v => v.side === ROME) || unitAt(d.x, d.y);
+      if (u) { if (u.side !== ROME) sel = [u]; else { sel = sel.filter(v => v.side === ROME); const i = sel.indexOf(u); if (i >= 0 && d.shift) sel.splice(i, 1); else if (i < 0) sel.push(u); } }
+    }
+  } else if (d.kind === 'order') {
+    const us = mine(); if (!us.length) return;
+    const foe = !d.moved && unitAt(d.x, d.y, v => v.side === GAUL);
+    if (foe) for (const u of us) give(u, { type: 'attack', target: foe }, d.shift);
+    else for (const p of planMove(wx(d.x), wy(d.y), d.moved ? Math.atan2(mouse.y - d.y, mouse.x - d.x) : null, d.shift)) give(p.u, { type: 'move', x: p.x, y: p.y, a: p.a }, d.shift);
+  }
+  hud();
+});
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const k = Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)), bx = wx(e.clientX), by = wy(e.clientY);
+  cam.z = clamp(cam.z * k, minZ(), 14);
+  cam.x = bx - (e.clientX - cw / 2) / cam.z; cam.y = by - (e.clientY - ch / 2) / cam.z;
+}, { passive: false });
+
+function command(k) {
+  const us = mine();
+  if (k === 'h') for (const u of us) u.orders = [];
+  else if (k === 'r') { const v = !(us[0] && us[0].run); for (const u of us) u.run = v; }
+  else if (k === 'k') { const l = us.filter(u => u.type === 'light'), v = !(l[0] && l[0].skirmish); for (const u of l) u.skirmish = v; }
+  else if (k === '[' || k === ']') for (const u of us) { u.filesWanted = clamp(Math.round(u.files * (k === ']' ? 1.25 : 0.8)), 4, 60); reform(u); }
+  hud();
+}
+function setPaused(p) { if (over) return; paused = p; if (!p) pulseLeft = pulseLen; hud(); }
+function setSpeed(s) { speed = s; document.querySelectorAll('.spd').forEach(b => b.classList.toggle('on', +b.dataset.s === s)); }
+function cyclePulse() { pulseLen = pulseLen === 0 ? 10 : pulseLen === 10 ? 20 : 0; pulseLeft = pulseLen; document.getElementById('pulse').textContent = 'Pulse: ' + (pulseLen ? pulseLen + 's' : 'off'); document.getElementById('pulse').classList.toggle('on', !!pulseLen); }
+
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase(); keys[k] = true;
+  if (k === ' ') { e.preventDefault(); setPaused(!paused); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'a') { e.preventDefault(); sel = units.filter(u => u.side === ROME && u.state === 'ok'); hud(); }
+  else if (e.ctrlKey || e.metaKey) return;
+  else if (k === '1') setSpeed(1); else if (k === '2') setSpeed(2); else if (k === '3') setSpeed(4);
+  else if (k === 't') cyclePulse();
+  else if (k === 'n') { init(true); hud(); }
+  else if (k === 'escape') { sel = []; hud(); }
+  else if ('hrk[]'.includes(k) && k.length === 1) command(k);
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; drag = null; });
+document.getElementById('play').onclick = () => setPaused(!paused);
+document.querySelectorAll('.spd').forEach(b => b.onclick = () => setSpeed(+b.dataset.s));
+document.getElementById('pulse').onclick = cyclePulse;
+document.querySelectorAll('#cmds button').forEach(b => b.onclick = () => command(b.dataset.k));
+document.getElementById('helpT').onclick = () => document.getElementById('help').classList.toggle('closed');
+document.getElementById('again').onclick = () => { init(); hud(); };
+document.getElementById('again2').onclick = document.getElementById('newf').onclick = () => { init(true); hud(); };
+document.querySelectorAll('button').forEach(b => b.addEventListener('keydown', e => e.preventDefault()));
+
+/* ============================== HUD ============================== */
+const fmt = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+function status(u) {
+  if (u.state === 'rout') return 'Routing'; if (u.state === 'gone') return 'Destroyed';
+  if (u.eng > 0) return 'In melee'; if (u.evading) return 'Falling back';
+  const o = u.orders[0];
+  if (o && o.type === 'attack') return 'Attacking ' + o.target.name;
+  if (o) return u.run ? 'Running' : 'Marching';
+  return 'Holding';
+}
+function terrName(x, y) { return KNAME[kindAt(x, y)] + ' · ' + Math.round(elevAt(x, y)) + ' m'; }
+function hud() {
+  const mwx = wx(mouse.x), mwy = wy(mouse.y);
+  document.getElementById('terr').textContent = (mwx >= 0 && mwx <= W && mwy >= 0 && mwy <= H ? terrName(mwx, mwy) : '') + '  #' + seed;
+  const below = document.getElementById('top').offsetHeight + 16 + 'px';
+  document.getElementById('paused').style.top = below; document.getElementById('feed').style.top = `calc(${below} + 34px)`;
+  document.getElementById('play').textContent = paused ? '▶ Resume' : '❚❚ Stop';
+  document.getElementById('paused').style.display = paused && !over ? 'block' : 'none';
+  document.getElementById('clock').textContent = fmt(time) + (pulseLen && !paused ? ' · ' + Math.ceil(pulseLeft) : '');
+  for (const [side, bar, num] of [[ROME, 'barR', 'numR'], [GAUL, 'barG', 'numG']]) {
+    let a = 0, n = 0, ok = 0, tot = 0;
+    for (const u of units) if (u.side === side) { n += u.n0; tot++; if (u.state === 'ok') { a += u.alive; ok++; } }
+    document.getElementById(bar).style.width = (100 * a / n) + '%';
+    document.getElementById(num).textContent = a + ' · ' + ok + '/' + tot;
+  }
+  sel = sel.filter(u => u.state !== 'gone');
+  const us = mine();
+  document.getElementById('bRun').classList.toggle('on', !!(us[0] && us[0].run));
+  document.getElementById('bSk').classList.toggle('on', us.some(u => u.type === 'light' && u.skirmish));
+  document.getElementById('cmds').style.display = us.length ? 'flex' : 'none';
+  const info = document.getElementById('info');
+  if (!sel.length) { info.innerHTML = '<span class="dim">No cohort selected — click or drag a box over your troops.</span>'; return; }
+  const big = sel.length > 3;
+  info.innerHTML = sel.slice(0, 16).map(u => {
+    const m = clamp(u.morale, 0, 100), mc = m > 50 ? '#c9a227' : m > 25 ? '#d0701c' : '#e02a1c';
+    if (big) return `<div class="card small" style="border-left:3px solid ${COL[u.side].rect}"><b>${u.name}</b>${u.alive} · ${status(u).replace(/^Attacking .*/, 'Attacking')}` +
+      `<div class="mini" title="Morale"><i style="width:${m}%;background:${mc}"></i></div></div>`;
+    return `<div class="card" style="border-left:3px solid ${COL[u.side].rect}"><b>${u.name}</b>` +
+      `<span class="dim">${u.T.label}</span><br>${u.alive}/${u.n0} men${u.T.ammo ? ' · ' + u.ammo + ' volleys' : ''}<br>${status(u)}<br><span class="dim">${terrName(u.x, u.y)}</span>` +
+      `<div class="mini" title="Morale"><i style="width:${m}%;background:${mc}"></i></div>` +
+      `<div class="mini" title="Stamina"><i style="width:${u.stam}%;background:#6f9a52"></i></div></div>`;
+  }).join('');
+}
+
+/* ============================== loop ============================== */
+let last = performance.now(), hudT = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const pan = 500 / cam.z * dt;
+  if (keys.w || keys.arrowup) cam.y -= pan; if (keys.s || keys.arrowdown) cam.y += pan;
+  if (keys.a || keys.arrowleft) cam.x -= pan; if (keys.d || keys.arrowright) cam.x += pan;
+  cam.x = clamp(cam.x, 0, W); cam.y = clamp(cam.y, 0, H);
+  if (!paused) {
+    acc += dt * speed; let n = 0;
+    while (acc >= STEP && n++ < 8 && !paused) {
+      step(STEP); acc -= STEP;
+      if (pulseLen && (pulseLeft -= STEP) <= 0) { paused = true; pulseLeft = pulseLen; }
+    }
+    if (n >= 8) acc = 0;
+  }
+  draw();
+  if ((hudT -= dt) <= 0) { hudT = 0.2; hud(); }
+  requestAnimationFrame(frame);
+}
+
+addEventListener('resize', resize);
+speed = 1; pulseLen = 0;
+resize();
+cam.z = clamp(Math.min(cw / 720, ch / 560), minZ(), 1.8);
+if (cw < 1000) document.getElementById('help').classList.add('closed');
+init(); hud();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
