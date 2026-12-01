@@ -827,10 +827,12 @@ function skirmishAI(u, R, gc, axis, allowCross, nHeavy) {
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let cw = 0, ch = 0, dpr = 1;
 const cam = { x: W / 2, y: 510, z: 1.5 };
+const fitCam = () => { cam.z = clamp(Math.min(cw / 720, ch / 560), minZ(), 1.8); };
 const minZ = () => Math.min(cw / W, ch / H) * 0.85;
 function resize() {
   dpr = window.devicePixelRatio || 1; cw = innerWidth; ch = innerHeight;
   cv.width = cw * dpr; cv.height = ch * dpr;
+  if (!(cam.z >= minZ()) || cam.z < 0.05) fitCam();   // first real size (e.g. page loaded in a background tab)
 }
 const sx = x => (x - cam.x) * cam.z + cw / 2, sy = y => (y - cam.y) * cam.z + ch / 2;
 const wx = x => (x - cw / 2) / cam.z + cam.x, wy = y => (y - ch / 2) / cam.z + cam.y;
@@ -1134,7 +1136,7 @@ function frame(now) {
 addEventListener('resize', resize);
 speed = 1; pulseLen = 0;
 resize();
-cam.z = clamp(Math.min(cw / 720, ch / 560), minZ(), 1.8);
+fitCam();
 if (cw < 1000) document.getElementById('help').classList.add('closed');
 init(); hud();
 requestAnimationFrame(frame);
